@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% from 'pagination.html' import render_pagination %}
+
+{% block content %}
+<div class="container my-4">
+    <h1 class="mb-4 text-center">Каталог книг</h1>
+
+    <form class="card card-body mb-4" method="GET" action="{{ url_for('index') }}">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="search_name">Название</label>
+                <input class="form-control" type="text" name="name" id="search_name" value="{{ params.name }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="search_author">Автор</label>
+                <input class="form-control" type="text" name="author" id="search_author" value="{{ params.author }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="search_genres">Жанр</label>
+                <select class="form-select" name="genre_ids" id="search_genres" multiple size="4">
+                    {% for genre in genres %}
+                        <option value="{{ genre.id }}" {% if genre.id in params.genre_ids %}selected{% endif %}>{{ genre.name }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Удерживайте Ctrl (⌘) для выбора нескольких</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="search_years">Год</label>
+                <select class="form-select" name="years" id="search_years" multiple size="4">
+                    {% for year in years %}
+                        <option value="{{ year }}" {% if year in params.years %}selected{% endif %}>{{ year }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Удерживайте Ctrl (⌘) для выбора нескольких</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="search_pages_from">Объём от</label>
+                <input class="form-control" type="number" name="pages_from" id="search_pages_from" value="{{ params.pages_from }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="search_pages_to">Объём до</label>
+                <input class="form-control" type="number" name="pages_to" id="search_pages_to" value="{{ params.pages_to }}">
+            </div>
+        </div>
+        <div class="mt-3">
+            <button type="submit" class="btn btn-dark">Найти</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('index') }}">Сбросить</a>
+        </div>
+    </form>
+
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Название</th>
+                <th>Жанры</th>
+                <th>Год</th>
+                <th>Оценка</th>
+                <th>Рецензии</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for book in books %}
+                <tr>
+                    <td>{{ book.name }}</td>
+                    <td>{{ book.genres | map(attribute='name') | join(', ') }}</td>
+                    <td>{{ book.year }}</td>
+                    <td>{{ "%.2f" | format(book.rating) }}</td>
+                    <td>{{ book.reviews_count }}</td>
+                    <td class="text-nowrap">
+                        <a class="btn btn-sm btn-primary" href="{{ url_for('books.show', book_id=book.id) }}">Просмотр</a>
+                        {% if current_user.is_authenticated and (current_user.is_admin or current_user.is_moderator) %}
+                            <a class="btn btn-sm btn-warning" href="{{ url_for('books.edit', book_id=book.id) }}">Редактировать</a>
+                        {% endif %}
+                        {% if current_user.is_authenticated and current_user.is_admin %}
+                            <button class="btn btn-sm btn-danger" data-bs-toggle="modal"
+                                data-bs-target="#deleteModal"
+                                data-book-id="{{ book.id }}"
+                                data-book-name="{{ book.name }}">Удалить</button>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted">Книги не найдены.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {{ render_pagination(pagination, 'index', search_args) }}
+
+    {% if current_user.is_authenticated and current_user.is_admin %}
+        <div class="text-center my-3">
+            <a class="btn btn-lg btn-dark" href="{{ url_for('books.new') }}">Добавить книгу</a>
+        </div>
+    {% endif %}
+</div>
+
+{% if current_user.is_authenticated and current_user.is_admin %}
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" id="deleteForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">Удаление книги</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="deleteText"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Нет</button>
+                    <button type="submit" class="btn btn-danger">Да</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const deleteModal = document.getElementById('deleteModal');
+    if (deleteModal) {
+        deleteModal.addEventListener('show.bs.modal', function (event) {
+            const button = event.relatedTarget;
+            const bookId = button.getAttribute('data-book-id');
+            const bookName = button.getAttribute('data-book-name');
+            document.getElementById('deleteText').textContent =
+                'Вы уверены, что хотите удалить книгу ' + bookName + '?';
+            document.getElementById('deleteForm').action = '/books/' + bookId + '/delete';
+        });
+    }
+</script>
+{% endblock %}
